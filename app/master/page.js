@@ -1,34 +1,43 @@
 'use client';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '@/components/AppShell';
-import { sb, rpc, must, TOOL_TYPES, classForType } from '@/lib/supabase';
-import { Btn, ClassPill, FormModal, PageHeader, Pill, SearchBox, StockCell, Table, Tabs, Td, CLASS_TABS } from '@/components/ui';
-
-const typeOptions = TOOL_TYPES.map((t) => ({ value: t, label: t === 'Insert' ? 'Insert  (exchange when damaged)' : `${t}  (use & return)` }));
-
-const toolFields = [
-  { name: 'code', label: 'Tool code', required: true, placeholder: 'e.g. INS-CNMG-1204' },
-  { name: 'name', label: 'Name', required: true, placeholder: 'e.g. CNMG 120408 insert' },
-  { name: 'tool_type', label: 'Type', type: 'select', options: typeOptions },
-  { name: 'spec', label: 'Specification / size', placeholder: 'e.g. Ø8 mm HSS, grade P25' },
-  { name: 'unit', label: 'Unit', placeholder: 'pcs' },
-  { name: 'master_min', label: 'Master minimum (warn at or below)', type: 'number', min: 0, required: true },
-  { name: 'secondary_min', label: 'Active store minimum (warn at or below)', type: 'number', min: 0, required: true },
-];
+import { sb, rpc, must, classForType, fmtDate } from '@/lib/supabase';
+import { Btn, Card, ClassPill, FormModal, PageHeader, Pill, SearchBox, StockCell, Table, Tabs, Td, CLASS_TABS } from '@/components/ui';
+import { toolFields, toolDefaults, addToolArgs } from '@/components/toolForm';
 
 export default function MasterPage() {
   const { tools, profile, reload, notify } = useApp();
-  const isMaster = profile.role === 'master';
   const [q, setQ] = useState('');
   const [cls, setCls] = useState('all');
   const [showInactive, setShowInactive] = useState(false);
   const [modal, setModal] = useState(null);
+  const [notes, setNotes] = useState([]);
+  const [creators, setCreators] = useState({});
+
+  const pendingTools = tools.filter((t) => !t.approved);
+
+  const loadExtra = useCallback(async () => {
+    const [n, p] = await Promise.all([
+      sb().from('notes').select('*').eq('acknowledged', false).order('created_at', { ascending: false }),
+      sb().from('profiles').select('id, full_name, email'),
+    ]);
+    setNotes(n.data || []);
+    const m = {};
+    (p.data || []).forEach((u) => { m[u.id] = u.full_name || u.email; });
+    setCreators(m);
+  }, []);
+  useEffect(() => { loadExtra(); }, [loadExtra, tools]);
+
+  if (profile.role !== 'master') return null;
 
   const list = tools.filter(
-    (t) => (showInactive || t.active) && (cls === 'all' || t.tool_class === cls) &&
+    (t) => t.approved && (showInactive || t.active) && (cls === 'all' || t.tool_class === cls) &&
       `${t.code} ${t.name} ${t.tool_type} ${t.spec || ''}`.toLowerCase().includes(q.toLowerCase())
   );
-  const done = async (msg) => { await reload(); notify(msg); };
+  const done = async (msg) => { await reload(); await loadExtra(); notify(msg); };
+  const act = async (fn, args, msg) => {
+    try { await rpc(fn, args); await done(msg); } catch (e) { notify(e.message, 'error'); }
+  };
   const close = () => setModal(null);
   const toolRow = (v) => ({
     code: v.code, name: v.name, tool_type: v.tool_type, tool_class: classForType(v.tool_type),
@@ -41,8 +50,35 @@ export default function MasterPage() {
         accent="blue"
         title="01. Master Storage"
         subtitle="Central inventory – new purchases are received here and sent to the Active store."
-        actions={isMaster && <Btn variant="blue" onClick={() => setModal({ type: 'add' })}>+ Add tool</Btn>}
+        actions={<Btn variant="blue" onClick={() => setModal({ type: 'add' })}>+ Add tool</Btn>}
       />
+
+      {pendingTools.length > 0 && (
+        <Card className="mb-5 border-violet-300 p-4">
+          <h2 className="mb-1 font-semibold">Tools waiting for your approval ({pendingTools.length})</h2>
+          <p className="mb-3 text-xs text-slate-500">Added by the Active store. Check the details – edit if needed – then approve or reject.</p>
+          <ul className="divide-y divide-slate-100">
+            {pendingTools.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                <div className="min-w-0 text-sm">
+                  <p className="font-medium">{t.name} <span className="font-mono text-xs text-slate-500">{t.code}</span></p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <ClassPill cls={t.tool_class} />
+                    <span>{t.tool_type}{t.spec ? ` · ${t.spec}` : ''}</span>
+                    <span>min master {t.master_min} · active {t.secondary_min}</span>
+                    <span>by {creators[t.created_by] || '—'} · {fmtDate(t.created_at)}</span>
+                  </div>
+                </div>
+                <div className="flex gap-1">
+                  <Btn variant="green" onClick={() => act('approve_tool', { p_tool: t.id }, `${t.name} approved`)}>Approve</Btn>
+                  <Btn variant="ghost" onClick={() => setModal({ type: 'edit', tool: t })}>Edit</Btn>
+                  <Btn variant="ghost" onClick={() => { if (confirm(`Reject and delete ${t.name}?`)) act('reject_tool', { p_tool: t.id }, `${t.name} rejected`); }}>Reject</Btn>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Tabs value={cls} onChange={setCls} options={CLASS_TABS} />
@@ -53,8 +89,8 @@ export default function MasterPage() {
       </div>
 
       <Table
-        head={['Code', 'Tool', 'Class', 'Master stock', 'Min', 'Active store', isMaster ? 'Actions' : '']}
-        empty={list.length === 0 && (tools.length === 0 ? (isMaster ? 'No tools yet – click “Add tool”.' : 'No tools yet.') : 'Nothing matches.')}
+        head={['Code', 'Tool', 'Class', 'Master stock', 'Min', 'Active store', 'Actions']}
+        empty={list.length === 0 && (tools.length === 0 ? 'No tools yet – click “Add tool”.' : 'Nothing matches.')}
       >
         {list.map((t) => (
           <tr key={t.id} className={t.active ? '' : 'opacity-50'}>
@@ -68,30 +104,41 @@ export default function MasterPage() {
             <Td className="tabular-nums text-slate-500">{t.master_min}</Td>
             <Td className="tabular-nums">{t.secondary_qty}</Td>
             <Td>
-              {isMaster && (
-                <div className="flex flex-wrap gap-1">
-                  <Btn variant="ghost" onClick={() => setModal({ type: 'receive', tool: t })}>Receive</Btn>
-                  <Btn variant="ghost" onClick={() => setModal({ type: 'transfer', tool: t })}>Send → Active</Btn>
-                  <Btn variant="ghost" onClick={() => setModal({ type: 'adjust', tool: t })}>Adjust</Btn>
-                  <Btn variant="ghost" onClick={() => setModal({ type: 'edit', tool: t })}>Edit</Btn>
-                </div>
-              )}
+              <div className="flex flex-wrap gap-1">
+                <Btn variant="ghost" onClick={() => setModal({ type: 'receive', tool: t })}>Receive</Btn>
+                <Btn variant="ghost" onClick={() => setModal({ type: 'transfer', tool: t })}>Send → Active</Btn>
+                <Btn variant="ghost" onClick={() => setModal({ type: 'adjust', tool: t })}>Adjust</Btn>
+                <Btn variant="ghost" onClick={() => setModal({ type: 'edit', tool: t })}>Edit</Btn>
+              </div>
             </Td>
           </tr>
         ))}
       </Table>
 
+      {notes.length > 0 && (
+        <Card className="mt-6 p-4">
+          <h2 className="mb-3 font-semibold">Notes ({notes.length})</h2>
+          <ul className="space-y-2">
+            {notes.map((n) => (
+              <li key={n.id} className={`flex flex-wrap items-start justify-between gap-2 rounded-lg border p-3 text-sm ${n.kind === 'master_low' ? 'border-blue-200 bg-blue-50' : 'border-amber-200 bg-amber-50'}`}>
+                <span>{n.message} <span className="text-xs text-slate-500">· {fmtDate(n.created_at)}</span></span>
+                <button className="text-xs font-medium text-slate-700 hover:underline" onClick={() => act('acknowledge_note', { p_note: n.id }, 'Note acknowledged')}>Acknowledge</button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {modal?.type === 'add' && (
         <FormModal
           title="Add new tool"
           fields={[...toolFields, { name: 'opening', label: 'Opening stock in Master', type: 'number', min: 0, hint: 'Optional. Recorded as a purchase.' }]}
-          initial={{ unit: 'pcs', master_min: 5, secondary_min: 2, opening: 0 }}
+          initial={toolDefaults}
           submitLabel="Add tool"
           variant="blue"
           onClose={close}
           onSubmit={async (v) => {
-            const row = await must(sb().from('tools').insert(toolRow(v)).select('id').single());
-            if (v.opening > 0) await rpc('receive_purchase', { p_tool: row.id, p_qty: v.opening, p_ref: 'Opening stock', p_remark: null });
+            await rpc('add_tool', addToolArgs(v));
             await done(`${v.name} added`);
           }}
         />

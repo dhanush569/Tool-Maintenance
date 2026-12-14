@@ -2,38 +2,110 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { sb, ROLE_LABEL } from '@/lib/supabase';
+import { sb, ROLE_LABEL, homeFor } from '@/lib/supabase';
 import { Btn, FormModal } from '@/components/ui';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
 
 const NAV = [
-  { href: '/', label: 'Dashboard' },
-  { href: '/master', label: 'Master Storage', dot: 'bg-blue-500' },
+  { href: '/master', label: 'Master Storage', dot: 'bg-blue-500', masterOnly: true, badge: 'approvals' },
   { href: '/active', label: 'Active Store', dot: 'bg-emerald-500' },
   { href: '/shopfloor', label: 'Shop Floor', dot: 'bg-orange-500' },
-  { href: '/tokens', label: 'Tokens', badge: 'tokens' },
+  { href: '/tokens', label: 'Tokens', masterOnly: true, badge: 'tokens' },
   { href: '/history', label: 'History' },
-  { href: '/users', label: 'Users', masterOnly: true },
+  { href: '/users', label: 'Users', masterOnly: true, badge: 'pendingUsers' },
 ];
+const MASTER_ONLY = ['/master', '/tokens', '/users'];
 
 function Center({ children }) {
   return <div className="flex min-h-screen items-center justify-center p-6 text-center">{children}</div>;
 }
 
+// ------------------------------------------------------------------ warnings
+function WarnList({ title, tone, items, render }) {
+  if (!items.length) return null;
+  const c = {
+    red: 'border-red-300 bg-red-50 text-red-900',
+    amber: 'border-amber-300 bg-amber-50 text-amber-900',
+    blue: 'border-blue-300 bg-blue-50 text-blue-900',
+  }[tone];
+  return (
+    <div className={`rounded-lg border ${c}`}>
+      <p className="border-b border-black/10 px-3 py-2 text-sm font-bold">
+        {title} <span className="ml-1 rounded-full bg-white/70 px-2 py-0.5 text-xs">{items.length}</span>
+      </p>
+      <ul className="max-h-56 divide-y divide-black/5 overflow-y-auto text-sm">
+        {items.map((t) => (
+          <li key={t.id} className="flex items-center justify-between gap-3 px-3 py-1.5">
+            <span className="min-w-0 truncate"><b>{t.name}</b> <span className="opacity-60">{t.code}</span></span>
+            <span className="whitespace-nowrap font-semibold tabular-nums">{render(t)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function WarningPanel({ tools, isMaster, counts }) {
+  const [open, setOpen] = useState(true);
+  const live = tools.filter((t) => t.active && t.approved);
+  const secEmpty = live.filter((t) => t.secondary_qty <= 0);
+  const secLow = live.filter((t) => t.secondary_qty > 0 && t.secondary_qty <= t.secondary_min).sort((a, b) => a.secondary_qty - b.secondary_qty);
+  const masLow = isMaster ? live.filter((t) => t.master_qty <= t.master_min).sort((a, b) => a.master_qty - b.master_qty) : [];
+  const total = secEmpty.length + secLow.length + masLow.length;
+  const extras = isMaster && (counts.approvals > 0 || counts.tokens > 0);
+  if (!total && !extras) return null;
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 pt-4">
+      <div className={`rounded-xl border-2 bg-white p-4 shadow-sm ${secEmpty.length ? 'border-red-400' : 'border-amber-400'}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">
+            ⚠ Stock warnings {total > 0 && <span className="text-slate-500">({total})</span>}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {isMaster && counts.tokens > 0 && (
+              <Link href="/tokens" className="rounded-full bg-amber-100 px-3 py-1 font-medium text-amber-900 hover:bg-amber-200">
+                {counts.tokens} token request{counts.tokens > 1 ? 's' : ''} open →
+              </Link>
+            )}
+            {isMaster && counts.approvals > 0 && (
+              <Link href="/master" className="rounded-full bg-violet-100 px-3 py-1 font-medium text-violet-900 hover:bg-violet-200">
+                {counts.approvals} tool{counts.approvals > 1 ? 's' : ''} waiting for approval →
+              </Link>
+            )}
+            {total > 0 && (
+              <button onClick={() => setOpen(!open)} className="rounded-md border border-slate-300 px-3 py-1 text-slate-700 hover:bg-slate-50">
+                {open ? 'Hide list' : 'Show list'}
+              </button>
+            )}
+          </div>
+        </div>
+        {open && total > 0 && (
+          <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <WarnList title="Active store – EMPTY" tone="red" items={secEmpty} render={() => '0 left'} />
+            <WarnList title="Active store – running low" tone="amber" items={secLow} render={(t) => `${t.secondary_qty} / min ${t.secondary_min}`} />
+            <WarnList title="Master storage – running out" tone="blue" items={masLow} render={(t) => `${t.master_qty} / min ${t.master_min}`} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ shell
 export default function AppShell({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const [session, setSession] = useState(undefined); // undefined = still loading
   const [profile, setProfile] = useState(null);
   const [tools, setTools] = useState([]);
-  const [counts, setCounts] = useState({ tokens: 0, notes: 0 });
+  const [counts, setCounts] = useState({ tokens: 0, approvals: 0, pendingUsers: 0 });
   const [toast, setToast] = useState(null);
   const [configError, setConfigError] = useState('');
   const [recovery, setRecovery] = useState(false);
 
-  // --- auth session
   useEffect(() => {
     let sub;
     try {
@@ -50,7 +122,6 @@ export default function AppShell({ children }) {
     return () => sub?.unsubscribe();
   }, []);
 
-  // --- profile (role)
   const userId = session?.user?.id;
   const loadProfile = useCallback(async () => {
     if (!userId) return setProfile(null);
@@ -59,30 +130,35 @@ export default function AppShell({ children }) {
   }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadProfile(); }, [loadProfile]);
 
-  // --- shared data: tools + counters (refreshes every 30 s)
   const role = profile?.role;
+  const isMaster = role === 'master';
   const reload = useCallback(async () => {
     if (!role || role === 'pending') return;
-    const [t, tk, n] = await Promise.all([
+    const [t, tk, pu] = await Promise.all([
       sb().from('tools').select('*').order('name'),
-      sb().from('tokens').select('id', { count: 'exact', head: true }).in('status', ['open', 'dispatched', 'received']),
-      sb().from('notes').select('id', { count: 'exact', head: true }).eq('acknowledged', false),
+      isMaster ? sb().from('tokens').select('id', { count: 'exact', head: true }).eq('status', 'open') : Promise.resolve({ count: 0 }),
+      isMaster ? sb().from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pending') : Promise.resolve({ count: 0 }),
     ]);
     if (t.data) setTools(t.data);
-    setCounts({ tokens: tk.count || 0, notes: n.count || 0 });
-  }, [role]);
+    setCounts({
+      tokens: tk.count || 0,
+      pendingUsers: pu.count || 0,
+      approvals: (t.data || []).filter((x) => !x.approved).length,
+    });
+  }, [role, isMaster]);
   useEffect(() => {
     reload();
     const i = setInterval(reload, 30000);
     return () => clearInterval(i);
   }, [reload]);
 
-  // --- redirects
+  // redirects: login, and keep Active store users out of master-only pages
   useEffect(() => {
     if (session === undefined) return;
     if (!session && pathname !== '/login') router.replace('/login');
     if (session && pathname === '/login') router.replace('/');
-  }, [session, pathname, router]);
+    if (role && role !== 'pending' && !isMaster && MASTER_ONLY.some((p) => pathname.startsWith(p))) router.replace(homeFor(role));
+  }, [session, pathname, router, role, isMaster]);
 
   const notify = useCallback((msg, type = 'ok') => {
     setToast({ msg, type, at: Date.now() });
@@ -95,14 +171,13 @@ export default function AppShell({ children }) {
     setTools([]);
   };
 
-  // ---------------------------------------------------------------- render
   if (configError) {
     return (
       <Center>
         <div className="max-w-md rounded-xl border border-red-200 bg-white p-6">
           <h1 className="mb-2 font-semibold text-red-700">Setup needed</h1>
           <p className="text-sm text-slate-600">{configError}</p>
-          <p className="mt-2 text-sm text-slate-500">Add them in Vercel → Project → Settings → Environment Variables (or in .env.local) and redeploy.</p>
+          <p className="mt-2 text-sm text-slate-500">Add them in Vercel → Project → Settings → Environment Variables (or in .env.local) and restart.</p>
         </div>
       </Center>
     );
@@ -117,7 +192,7 @@ export default function AppShell({ children }) {
         <div className="max-w-sm rounded-xl border border-slate-200 bg-white p-6">
           <h1 className="mb-2 text-lg font-semibold">Waiting for approval</h1>
           <p className="text-sm text-slate-600">
-            You are signed in as <b>{profile.email}</b>. The master user needs to give you a role before you can use the tool store.
+            You are signed in as <b>{profile.email}</b>. The master needs to make you an Active store user before you can use the tool store.
           </p>
           <div className="mt-4 flex justify-center gap-2">
             <Btn variant="ghost" onClick={loadProfile}>Check again</Btn>
@@ -128,17 +203,12 @@ export default function AppShell({ children }) {
     );
   }
 
-  const live = tools.filter((t) => t.active);
-  const secEmpty = live.filter((t) => t.secondary_qty <= 0);
-  const secLow = live.filter((t) => t.secondary_qty > 0 && t.secondary_qty <= t.secondary_min);
-  const masLow = live.filter((t) => t.master_qty <= t.master_min);
-
   return (
     <AppCtx.Provider value={{ session, profile, tools, counts, reload, notify, refreshProfile: loadProfile }}>
       <div className="min-h-screen">
         <header className="bg-slate-900 text-white">
           <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-            <Link href="/" className="flex items-center gap-2 font-semibold">
+            <Link href={homeFor(profile.role)} className="flex items-center gap-2 font-semibold">
               <span className="grid h-7 w-7 place-items-center rounded-md bg-emerald-500 text-sm">⚙</span>
               Tool Store
             </Link>
@@ -149,8 +219,8 @@ export default function AppShell({ children }) {
             </div>
           </div>
           <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2">
-            {NAV.filter((n) => !n.masterOnly || profile.role === 'master').map((n) => {
-              const on = n.href === '/' ? pathname === '/' : pathname.startsWith(n.href);
+            {NAV.filter((n) => !n.masterOnly || isMaster).map((n) => {
+              const on = pathname.startsWith(n.href);
               const badge = n.badge ? counts[n.badge] : 0;
               return (
                 <Link
@@ -167,20 +237,7 @@ export default function AppShell({ children }) {
           </nav>
         </header>
 
-        {(secEmpty.length > 0 || secLow.length > 0 || masLow.length > 0) && (
-          <div className="mx-auto max-w-7xl px-4 pt-4">
-            <Link
-              href="/"
-              className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-4 py-2 text-sm ${secEmpty.length ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}
-            >
-              <b>⚠ Stock warning</b>
-              {secEmpty.length > 0 && <span>{secEmpty.length} tool{secEmpty.length > 1 ? 's' : ''} EMPTY in Active store</span>}
-              {secLow.length > 0 && <span>{secLow.length} tool{secLow.length > 1 ? 's' : ''} running low in Active store</span>}
-              {masLow.length > 0 && <span>{masLow.length} tool{masLow.length > 1 ? 's' : ''} running out in Master storage</span>}
-              <span className="ml-auto underline">View</span>
-            </Link>
-          </div>
-        )}
+        <WarningPanel tools={tools} isMaster={isMaster} counts={counts} />
 
         <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
       </div>
@@ -188,7 +245,7 @@ export default function AppShell({ children }) {
       {recovery && (
         <FormModal
           title="Set a new password"
-          fields={[{ name: 'password', label: 'New password', type: 'password', required: true, min: 6 }]}
+          fields={[{ name: 'password', label: 'New password', type: 'password', required: true }]}
           submitLabel="Update password"
           onClose={() => setRecovery(false)}
           onSubmit={async (v) => {

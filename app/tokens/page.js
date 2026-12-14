@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '@/components/AppShell';
 import { sb, rpc, tokenNo, fmtDate } from '@/lib/supabase';
 import { Btn, Card, FormModal, PageHeader, Pill, Table, Tabs, Td } from '@/components/ui';
-import TokenRequest from '@/components/TokenRequest';
 
 const TONE = { open: 'amber', dispatched: 'blue', received: 'green', closed: 'slate', rejected: 'red' };
 const STEPS = ['open', 'dispatched', 'received', 'closed'];
@@ -11,7 +10,6 @@ const STEPS = ['open', 'dispatched', 'received', 'closed'];
 export default function TokensPage() {
   const { tools, profile, reload, notify } = useApp();
   const isMaster = profile.role === 'master';
-  const canStore = isMaster || profile.role === 'storekeeper';
   const [rows, setRows] = useState([]);
   const [view, setView] = useState('active');
   const [modal, setModal] = useState(null);
@@ -25,6 +23,8 @@ export default function TokensPage() {
   }, [view]);
   useEffect(() => { load(); }, [load, tools]);
 
+  if (!isMaster) return null;
+
   const done = async (msg) => { await reload(); await load(); notify(msg); };
   const act = async (fn, args, msg) => {
     try { await rpc(fn, args); await done(msg); } catch (e) { notify(e.message, 'error'); }
@@ -34,8 +34,7 @@ export default function TokensPage() {
     <div>
       <PageHeader
         title="Tokens"
-        subtitle="Stock requests from the Active store to Master storage."
-        actions={canStore && <Btn variant="green" onClick={() => setModal({ type: 'new' })}>+ Request token</Btn>}
+        subtitle="Tool requests from the Active store. Send the stock, then close the token once the store has received it."
       />
 
       <Card className="mb-4 flex flex-wrap items-center gap-2 p-3 text-sm text-slate-600">
@@ -79,11 +78,11 @@ export default function TokensPage() {
               <div className="flex flex-wrap gap-1">
                 {isMaster && t.status === 'open' && (
                   <>
-                    <Btn variant="blue" onClick={() => setModal({ type: 'dispatch', row: t })}>Dispatch</Btn>
+                    <Btn variant="blue" onClick={() => setModal({ type: 'dispatch', row: t })}>Send tool</Btn>
                     <Btn variant="ghost" onClick={() => setModal({ type: 'reject', row: t })}>Reject</Btn>
                   </>
                 )}
-                {canStore && t.status === 'dispatched' && (
+                {t.status === 'dispatched' && (
                   <Btn variant="green" onClick={() => act('mark_token_received', { p_token: t.id }, `${tokenNo(t.id)} marked received`)}>Mark received</Btn>
                 )}
                 {isMaster && (t.status === 'received' || t.status === 'dispatched') && (
@@ -97,8 +96,6 @@ export default function TokensPage() {
           </tr>
         ))}
       </Table>
-
-      {modal?.type === 'new' && <TokenRequest tools={tools} onClose={() => setModal(null)} onDone={done} />}
 
       {modal?.type === 'dispatch' && (
         <FormModal

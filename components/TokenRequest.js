@@ -4,7 +4,7 @@ import { rpc, tokenNo } from '@/lib/supabase';
 
 // Storekeeper / master asks Master storage for stock.
 export default function TokenRequest({ tools, tool, onClose, onDone }) {
-  const list = tools.filter((t) => t.active);
+  const list = tools.filter((t) => t.active && t.approved);
   const suggest = (t) => Math.max(t.secondary_min * 2 - t.secondary_qty, 1);
   return (
     <FormModal
@@ -12,7 +12,7 @@ export default function TokenRequest({ tools, tool, onClose, onDone }) {
       intro={
         tool
           ? `${tool.name} (${tool.code}) – Active store has ${tool.secondary_qty} ${tool.unit}, minimum ${tool.secondary_min}. Master storage has ${tool.master_qty}.`
-          : 'Ask Master storage to send stock to the Active store. Master dispatches, you confirm receipt, then Master closes the token.'
+          : 'Ask Master storage to send stock to the Active store. Master sends the stock, you mark it received, then Master closes the token.'
       }
       fields={[
         ...(tool

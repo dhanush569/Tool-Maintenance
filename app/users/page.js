@@ -5,14 +5,13 @@ import { sb, rpc, ROLE_LABEL } from '@/lib/supabase';
 import { Card, PageHeader, Pill, Table, Td } from '@/components/ui';
 
 const ROLE_INFO = {
-  master: 'Full control: tools, purchases, transfers, tokens, users.',
-  storekeeper: 'Runs the Active store: issue, return, exchange, raise tokens.',
-  viewer: 'Can see everything, cannot change anything.',
-  pending: 'No access until approved.',
+  master: 'Full control: tools, approvals, purchases, sending stock, tokens, users.',
+  storekeeper: 'Runs the Active store: issue, return, exchange, request tokens, add tools for approval.',
+  pending: 'Signed up – no access until the master assigns a role.',
 };
 
 export default function UsersPage() {
-  const { profile, notify, refreshProfile } = useApp();
+  const { profile, notify, refreshProfile, reload } = useApp();
   const [rows, setRows] = useState([]);
   const load = useCallback(async () => {
     const { data } = await sb().from('profiles').select('*').order('created_at');
@@ -20,13 +19,14 @@ export default function UsersPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  if (profile.role !== 'master') return <p className="text-slate-500">Only the master user can manage users.</p>;
+  if (profile.role !== 'master') return null;
 
   async function change(u, role) {
     try {
       await rpc('set_user_role', { p_user: u.id, p_role: role });
       notify(`${u.full_name || u.email} is now ${ROLE_LABEL[role]}`);
       await load();
+      await reload();
       if (u.id === profile.id) refreshProfile();
     } catch (e) {
       notify(e.message, 'error');
@@ -36,13 +36,13 @@ export default function UsersPage() {
   const pending = rows.filter((r) => r.role === 'pending').length;
   return (
     <div>
-      <PageHeader title="Users" subtitle="Approve new sign-ups and give each person a role." />
-      <Card className="mb-4 grid gap-2 p-4 text-sm sm:grid-cols-2">
+      <PageHeader title="Users" subtitle="Only the master assigns who can use the Active store." />
+      <Card className="mb-4 space-y-1 p-4 text-sm">
         {Object.entries(ROLE_INFO).map(([k, v]) => (
           <p key={k}><b>{ROLE_LABEL[k]}:</b> <span className="text-slate-600">{v}</span></p>
         ))}
       </Card>
-      {pending > 0 && <p className="mb-3 text-sm text-amber-700">⚠ {pending} user{pending > 1 ? 's' : ''} waiting for approval.</p>}
+      {pending > 0 && <p className="mb-3 text-sm font-medium text-amber-700">⚠ {pending} user{pending > 1 ? 's' : ''} waiting – choose “Active store user” to give access.</p>}
       <Table head={['Name', 'Email', 'Joined', 'Role']}>
         {rows.map((u) => (
           <tr key={u.id} className={u.role === 'pending' ? 'bg-amber-50' : ''}>
