@@ -161,8 +161,9 @@ export default function AppShell({ children }) {
   }, [session, pathname, router, role, isMaster]);
 
   const notify = useCallback((msg, type = 'ok') => {
-    setToast({ msg, type, at: Date.now() });
-    setTimeout(() => setToast((t) => (t && Date.now() - t.at >= 3900 ? null : t)), 4000);
+    const ms = type === 'error' ? 9000 : 4000; // errors stay longer
+    setToast({ msg, type, at: Date.now(), ms });
+    setTimeout(() => setToast((t) => (t && Date.now() - t.at >= t.ms - 100 ? null : t)), ms);
   }, []);
 
   const signOut = async () => {
@@ -185,6 +186,18 @@ export default function AppShell({ children }) {
   if (session === undefined) return <Center><p className="text-slate-400">Loading…</p></Center>;
   if (!session) return pathname === '/login' ? children : <Center><p className="text-slate-400">Redirecting…</p></Center>;
   if (!profile) return <Center><p className="text-slate-400">Loading profile…</p></Center>;
+
+  if (profile.role === 'removed') {
+    return (
+      <Center>
+        <div className="max-w-sm rounded-xl border border-slate-200 bg-white p-6">
+          <h1 className="mb-2 text-lg font-semibold">Access removed</h1>
+          <p className="text-sm text-slate-600">The master has removed this account from the tool store.</p>
+          <div className="mt-4 flex justify-center"><Btn onClick={signOut}>Sign out</Btn></div>
+        </div>
+      </Center>
+    );
+  }
 
   if (profile.role === 'pending') {
     return (
@@ -258,8 +271,11 @@ export default function AppShell({ children }) {
       )}
 
       {toast && (
-        <div className={`fixed bottom-4 right-4 z-[60] max-w-sm rounded-lg px-4 py-3 text-sm text-white shadow-lg ${toast.type === 'error' ? 'bg-red-600' : 'bg-slate-900'}`}>
-          {toast.msg}
+        <div
+          onClick={() => setToast(null)}
+          className={`fixed left-1/2 top-4 z-[60] max-w-lg -translate-x-1/2 cursor-pointer rounded-lg px-5 py-3 text-sm font-medium text-white shadow-xl ${toast.type === 'error' ? 'bg-red-600' : 'bg-slate-900'}`}
+        >
+          {toast.type === 'error' ? '✕ ' : '✓ '}{toast.msg}
         </div>
       )}
     </AppCtx.Provider>
