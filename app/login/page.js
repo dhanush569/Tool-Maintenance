@@ -1,6 +1,40 @@
 'use client';
 import { useState } from 'react';
 import { sb } from '@/lib/supabase';
+import { Logo } from '@/components/ui';
+
+// Small gradient "orb" used inside the headline, like the reference design
+function Orb({ kind = 'a' }) {
+  return kind === 'a' ? (
+    <span className="mx-1 inline-block h-[0.8em] w-[0.8em] translate-y-[0.08em] rounded-full bg-[radial-gradient(circle_at_30%_30%,#e0f2fe,#38bdf8_45%,#1d4ed8)] shadow-lg shadow-sky-400/40" />
+  ) : (
+    <span className="mx-1 inline-flex h-[0.85em] w-[0.85em] translate-y-[0.1em] items-center justify-center gap-[2px] rounded-full bg-gradient-to-br from-blue-600 to-sky-400 shadow-lg shadow-blue-500/30">
+      {[6, 12, 18, 12, 6].map((h, i) => <span key={i} style={{ height: h }} className="w-[2px] rounded-full bg-white" />)}
+    </span>
+  );
+}
+
+function Stat({ icon, value, label }) {
+  return (
+    <div className="border-l-2 border-sky-300 pl-4">
+      <div className="mb-2 flex -space-x-2">{icon}</div>
+      <p className="text-2xl font-semibold tracking-tight">{value}</p>
+      <p className="text-sm text-slate-500">{label}</p>
+    </div>
+  );
+}
+const Bubble = ({ children, cls = '' }) => (
+  <span className={`grid h-8 w-8 place-items-center rounded-full border-2 border-white text-xs text-white ${cls}`}>{children}</span>
+);
+
+function Row({ label }) {
+  return (
+    <div className="flex items-center justify-between rounded-full bg-white/90 py-1 pl-4 pr-1 text-[13px] text-slate-700 shadow-sm">
+      {label}
+      <span className="grid h-6 w-6 place-items-center rounded-full bg-[#0b2a6f] text-xs text-white">→</span>
+    </div>
+  );
+}
 
 export default function LoginPage() {
   const [mode, setMode] = useState('signin');
@@ -43,54 +77,143 @@ export default function LoginPage() {
     if (error) setErr(error.message);
   }
 
-  const input = 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500';
+  const input = 'w-full rounded-full border border-slate-200 bg-white px-5 py-3 text-sm outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100';
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-900 p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-5 text-center">
-          <div className="mx-auto mb-2 grid h-10 w-10 place-items-center rounded-lg bg-emerald-500 text-white">⚙</div>
-          <h1 className="text-lg font-semibold">Tool Store</h1>
-          <p className="text-sm text-slate-500">Master → Active store → Shop floor</p>
+    <div className="min-h-screen bg-[#eef3fa] p-3 md:p-5">
+      <div className="mx-auto grid min-h-[calc(100vh-2.5rem)] max-w-[1400px] gap-4 rounded-[2rem] bg-white p-4 shadow-xl shadow-blue-900/5 lg:grid-cols-[1fr_1.05fr] md:p-6">
+        {/* ------------------------------------------------ left */}
+        <div className="flex flex-col px-2 py-2 md:px-6">
+          <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+            <Logo /> toolstore
+          </div>
+
+          <div className="my-auto py-10">
+            <p className="mb-5 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.3em] text-slate-700">
+              <span className="text-base">✦</span> Welcome to Tool Store
+            </p>
+            <h1 className="text-4xl leading-[1.08] tracking-tight text-slate-950 md:text-[3.4rem]">
+              Every T<Orb />ol, Tracked
+              <br />
+              from Store to <Orb kind="b" /> Spindle
+            </h1>
+            <p className="mt-5 max-w-md text-sm leading-relaxed text-slate-500">
+              Master storage, Active store and shop floor in one place – issue, return and exchange tools,
+              raise tokens and never run out unnoticed.
+            </p>
+
+            <div className="mt-8 max-w-md">
+              <button onClick={google} className="flex w-full items-center justify-center gap-2 rounded-full border border-slate-200 bg-white py-3 text-sm font-medium shadow-sm hover:bg-slate-50">
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
+                  <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+                  <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+                  <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
+                </svg>
+                Continue with Google
+              </button>
+
+              <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
+                <span className="h-px flex-1 bg-slate-200" />or with email<span className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <form onSubmit={submit} className="space-y-3">
+                {mode === 'signup' && <input className={input} placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} required />}
+                <input className={input} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                {mode !== 'reset' && (
+                  <input className={input} type="password" placeholder="Password (min 6 characters)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
+                )}
+                {err && <p className="rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-700">{err}</p>}
+                {msg && <p className="rounded-2xl bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{msg}</p>}
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button disabled={busy} className="inline-flex items-center gap-2 rounded-full bg-[#0b2a6f] px-7 py-3 text-sm font-medium text-white shadow-lg shadow-blue-900/25 hover:bg-[#123a91] disabled:opacity-50">
+                    {busy ? 'Please wait…' : mode === 'signin' ? 'Log in' : mode === 'signup' ? 'Create account' : 'Send reset link'} <span>→</span>
+                  </button>
+                  {mode === 'signin' ? (
+                    <button type="button" onClick={() => setMode('signup')} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-medium hover:bg-slate-50">
+                      Create account
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => setMode('signin')} className="rounded-full border border-slate-200 px-6 py-3 text-sm font-medium hover:bg-slate-50">
+                      Back to log in
+                    </button>
+                  )}
+                </div>
+                {mode === 'signin' && (
+                  <button type="button" onClick={() => setMode('reset')} className="pl-2 text-xs text-slate-500 hover:text-slate-900">Forgot password?</button>
+                )}
+              </form>
+              <p className="mt-3 pl-2 text-xs text-slate-400">New accounts need approval from the master. You are logged out when the browser tab is closed.</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-4">
+            <Stat value="3" label="Storage levels" icon={<><Bubble cls="bg-blue-200" /><Bubble cls="bg-sky-300" /><Bubble cls="bg-blue-500">▦</Bubble></>} />
+            <Stat value="2" label="Tool classes" icon={<><Bubble cls="bg-indigo-300">◆</Bubble><Bubble cls="bg-blue-600">⌀</Bubble></>} />
+            <Stat value="100%" label="Movements logged" icon={<><Bubble cls="bg-sky-200" /><Bubble cls="bg-sky-400" /><Bubble cls="bg-blue-500">✓</Bubble></>} />
+          </div>
         </div>
 
-        <button onClick={google} className="flex w-full items-center justify-center gap-2 rounded-md border border-slate-300 py-2 text-sm font-medium hover:bg-slate-50">
-          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-            <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
-            <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
-            <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
-            <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
-          </svg>
-          Continue with Google
-        </button>
+        {/* ------------------------------------------------ right: blue panel */}
+        <div className="relative hidden overflow-hidden rounded-[1.75rem] bg-[radial-gradient(120%_90%_at_20%_10%,#2563eb_0%,#1d4ed8_35%,#0ea5e9_75%,#7dd3fc_100%)] lg:block">
+          <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_30%_55%,rgba(255,255,255,0.18),transparent_70%)]" />
+          {/* connector lines */}
+          <div className="absolute left-[30%] top-[14%] h-[60%] border-l border-dashed border-white/40" />
+          <div className="absolute left-[30%] top-[14%] w-[52%] border-t border-white/40" />
+          <div className="absolute left-[82%] top-[14%] h-[24%] border-l border-white/40" />
+          <span className="absolute left-[30%] top-[14%] h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white" />
+          <span className="absolute left-[82%] top-[14%] h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white" />
 
-        <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
-          <span className="h-px flex-1 bg-slate-200" />or<span className="h-px flex-1 bg-slate-200" />
+          <div className="absolute right-6 top-6 flex items-center gap-3">
+            <span className="rounded-full bg-white/25 px-5 py-2 text-sm text-white backdrop-blur">Master</span>
+            <span className="rounded-full bg-white px-5 py-2 text-sm font-medium text-slate-900">Active store</span>
+          </div>
+
+          {/* stat card */}
+          <div className="absolute left-[12%] top-[20%] w-56 rounded-2xl border border-white/30 bg-white/15 p-5 text-center text-white shadow-xl backdrop-blur-md">
+            <p className="text-4xl font-semibold tracking-tight">3-level</p>
+            <p className="mt-1 text-sm text-white/85">Stock control</p>
+            <div className="my-4 h-px bg-white/60" />
+            <div className="flex items-center justify-between">
+              <div className="flex -space-x-2">
+                <Bubble cls="bg-blue-300">M</Bubble><Bubble cls="bg-sky-400">A</Bubble><Bubble cls="bg-white/40">+</Bubble>
+              </div>
+              <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-900">Live stock</span>
+            </div>
+          </div>
+
+          <div className="absolute right-[9%] top-[27%] flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-medium text-slate-800 shadow-lg">
+            <span className="grid h-6 w-6 place-items-center rounded-full bg-blue-100 text-blue-600">⚿</span>
+            Secured<br />login
+          </div>
+
+          {/* actions card */}
+          <div className="absolute left-[34%] top-[44%] w-72 rounded-2xl border border-white/30 bg-white/25 p-4 shadow-xl backdrop-blur-md">
+            <p className="mb-3 text-sm leading-snug text-white">Choose an action to move tools through the store</p>
+            <div className="space-y-2">
+              <Row label="Receive purchase" />
+              <Row label="Send to Active store" />
+              <Row label="Issue to shop floor" />
+              <Row label="Exchange damaged insert" />
+            </div>
+          </div>
+
+          {/* token card */}
+          <div className="absolute bottom-[8%] left-[16%] w-72 rounded-2xl bg-white p-4 shadow-xl">
+            <span className="absolute -left-3 -top-3 grid h-9 w-9 place-items-center rounded-full border-4 border-[#dbeafe] bg-white text-[11px] font-semibold">TK</span>
+            <p className="mb-2 text-lg font-medium tracking-tight">Token requests</p>
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {['Open', 'Dispatched', 'Received', 'Closed'].map((t) => (
+                <span key={t} className="rounded-full border border-blue-300 px-2.5 py-0.5 text-blue-700">{t}</span>
+              ))}
+              <span className="grid h-6 w-6 place-items-center rounded-full bg-[#0b2a6f] text-white">+</span>
+            </div>
+          </div>
+
+          <div className="absolute bottom-[16%] right-[8%] grid h-28 w-28 place-items-center rounded-2xl bg-gradient-to-b from-sky-300 to-blue-800 text-center text-xs font-semibold uppercase leading-tight text-white shadow-2xl">
+            <div><span className="mb-1 block text-2xl">⚠</span>Low stock<br />alerts</div>
+          </div>
         </div>
-
-        <form onSubmit={submit} className="space-y-3">
-          {mode === 'signup' && <input className={input} placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} required />}
-          <input className={input} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          {mode !== 'reset' && (
-            <input className={input} type="password" placeholder="Password (min 6 characters)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
-          )}
-          {err && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{err}</p>}
-          {msg && <p className="rounded-md bg-emerald-50 p-2 text-sm text-emerald-800">{msg}</p>}
-          <button disabled={busy} className="w-full rounded-md bg-slate-900 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50">
-            {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}
-          </button>
-        </form>
-
-        <div className="mt-4 flex justify-between text-sm text-slate-500">
-          {mode === 'signin' ? (
-            <>
-              <button onClick={() => setMode('signup')} className="hover:text-slate-900">Create account</button>
-              <button onClick={() => setMode('reset')} className="hover:text-slate-900">Forgot password?</button>
-            </>
-          ) : (
-            <button onClick={() => setMode('signin')} className="hover:text-slate-900">← Back to sign in</button>
-          )}
-        </div>
-        <p className="mt-4 text-center text-xs text-slate-400">New accounts need approval from the master user.</p>
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { sb, ROLE_LABEL, homeFor } from '@/lib/supabase';
-import { Btn, FormModal } from '@/components/ui';
+import { Btn, FormModal, Logo } from '@/components/ui';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -31,7 +31,7 @@ function WarnList({ title, tone, items, render }) {
     blue: 'border-blue-300 bg-blue-50 text-blue-900',
   }[tone];
   return (
-    <div className={`rounded-lg border ${c}`}>
+    <div className={`overflow-hidden rounded-2xl border ${c}`}>
       <p className="border-b border-black/10 px-3 py-2 text-sm font-bold">
         {title} <span className="ml-1 rounded-full bg-white/70 px-2 py-0.5 text-xs">{items.length}</span>
       </p>
@@ -59,7 +59,7 @@ function WarningPanel({ tools, isMaster, counts }) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 pt-4">
-      <div className={`rounded-xl border-2 bg-white p-4 shadow-sm ${secEmpty.length ? 'border-red-400' : 'border-amber-400'}`}>
+      <div className={`rounded-3xl border-2 bg-white p-5 shadow-sm ${secEmpty.length ? 'border-red-400' : 'border-amber-400'}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold">
             ⚠ Stock warnings {total > 0 && <span className="text-slate-500">({total})</span>}
@@ -216,43 +216,50 @@ export default function AppShell({ children }) {
     );
   }
 
+  const navItems = NAV.filter((n) => !n.masterOnly || isMaster).map((n) => {
+    const on = pathname.startsWith(n.href);
+    const badge = n.badge ? counts[n.badge] : 0;
+    return (
+      <Link
+        key={n.href}
+        href={n.href}
+        className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-sm transition ${on ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}
+      >
+        {n.dot && <span className={`h-2 w-2 rounded-full ${n.dot}`} />}
+        {n.label}
+        {badge > 0 && <span className="rounded-full bg-gradient-to-r from-blue-600 to-sky-400 px-1.5 text-xs font-semibold text-white">{badge}</span>}
+      </Link>
+    );
+  });
+
   return (
     <AppCtx.Provider value={{ session, profile, tools, counts, reload, notify, refreshProfile: loadProfile }}>
       <div className="min-h-screen">
-        <header className="bg-slate-900 text-white">
-          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-            <Link href={homeFor(profile.role)} className="flex items-center gap-2 font-semibold">
-              <span className="grid h-7 w-7 place-items-center rounded-md bg-emerald-500 text-sm">⚙</span>
-              Tool Store
+        <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
+            <Link href={homeFor(profile.role)} className="flex items-center gap-2 text-[17px] font-semibold tracking-tight text-slate-900">
+              <Logo />
+              toolstore
             </Link>
-            <div className="flex items-center gap-3 text-sm">
-              <span className="hidden text-slate-300 sm:inline">{profile.full_name || profile.email}</span>
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs">{ROLE_LABEL[profile.role]}</span>
-              <button onClick={signOut} className="text-slate-300 hover:text-white">Sign out</button>
+            <nav className="hidden items-center gap-1 rounded-full bg-slate-100/80 p-1 lg:flex">
+              {navItems}
+            </nav>
+            <div className="flex items-center gap-2 text-sm">
+              <span className="hidden text-right leading-tight sm:block">
+                <span className="block font-medium text-slate-900">{profile.full_name || profile.email}</span>
+                <span className="block text-xs text-slate-500">{ROLE_LABEL[profile.role]}</span>
+              </span>
+              <button onClick={signOut} className="rounded-full bg-[#0b2a6f] px-4 py-2 text-sm font-medium text-white shadow-md shadow-blue-900/20 hover:bg-[#123a91]">
+                Sign out
+              </button>
             </div>
           </div>
-          <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2">
-            {NAV.filter((n) => !n.masterOnly || isMaster).map((n) => {
-              const on = pathname.startsWith(n.href);
-              const badge = n.badge ? counts[n.badge] : 0;
-              return (
-                <Link
-                  key={n.href}
-                  href={n.href}
-                  className={`flex items-center gap-2 whitespace-nowrap rounded-t-md px-3 py-2 text-sm ${on ? 'bg-slate-100 text-slate-900' : 'text-slate-300 hover:text-white'}`}
-                >
-                  {n.dot && <span className={`h-2 w-2 rounded-full ${n.dot}`} />}
-                  {n.label}
-                  {badge > 0 && <span className="rounded-full bg-amber-400 px-1.5 text-xs font-semibold text-slate-900">{badge}</span>}
-                </Link>
-              );
-            })}
-          </nav>
+          <nav className="flex gap-1 overflow-x-auto px-3 pb-2 lg:hidden">{navItems}</nav>
         </header>
 
         <WarningPanel tools={tools} isMaster={isMaster} counts={counts} />
 
-        <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+        <main className="mx-auto max-w-7xl px-4 py-8">{children}</main>
       </div>
 
       {recovery && (
