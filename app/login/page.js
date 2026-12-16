@@ -58,14 +58,21 @@ export default function LoginPage() {
           options: { data: { full_name: name }, emailRedirectTo: window.location.origin },
         });
         if (error) throw error;
-        if (!data.session) setMsg('Account created. Check your email to confirm it, then sign in.');
+        // Supabase returns a user with no identities when the email is already registered
+        if (data.user && (data.user.identities || []).length === 0) throw new Error('An account with this email already exists. Log in, or use “Forgot password?”.');
+        if (!data.session) setMsg('Account created. Check your email to confirm it, then log in.');
       } else {
-        const { error } = await sb().auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+        const { data: exists, error: e1 } = await sb().rpc('email_exists', { p_email: email });
+        if (e1) throw e1;
+        if (!exists) throw new Error('No account found with this email.');
+        const { error } = await sb().auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
         if (error) throw error;
-        setMsg('Password reset link sent – check your email.');
+        setMsg('Reset link sent – check your email. Open the link in this same browser.');
       }
     } catch (e2) {
-      setErr(e2.message);
+      setErr(/rate limit/i.test(e2.message)
+        ? 'Too many emails sent in the last hour (Supabase free email limit). Please wait about an hour and try again, or ask the master.'
+        : e2.message);
     } finally {
       setBusy(false);
     }

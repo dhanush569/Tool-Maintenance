@@ -17,6 +17,7 @@ const NAV = [
   { href: '/users', label: 'Users', masterOnly: true, badge: 'pendingUsers' },
 ];
 const MASTER_ONLY = ['/master', '/tokens', '/users'];
+const STANDALONE = ['/reset-password'];
 
 function Center({ children }) {
   return <div className="flex min-h-screen items-center justify-center p-6 text-center">{children}</div>;
@@ -112,7 +113,7 @@ export default function AppShell({ children }) {
       const client = sb();
       client.auth.getSession().then(({ data }) => setSession(data.session ?? null));
       sub = client.auth.onAuthStateChange((event, s) => {
-        if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+        if (event === 'PASSWORD_RECOVERY' && window.location.pathname !== '/reset-password') setRecovery(true);
         setSession(s ?? null);
       }).data.subscription;
     } catch (e) {
@@ -154,7 +155,7 @@ export default function AppShell({ children }) {
 
   // redirects: login, and keep Active store users out of master-only pages
   useEffect(() => {
-    if (session === undefined) return;
+    if (session === undefined || STANDALONE.includes(pathname)) return;
     if (!session && pathname !== '/login') router.replace('/login');
     if (session && pathname === '/login') router.replace('/');
     if (role && role !== 'pending' && !isMaster && MASTER_ONLY.some((p) => pathname.startsWith(p))) router.replace(homeFor(role));
@@ -183,6 +184,8 @@ export default function AppShell({ children }) {
       </Center>
     );
   }
+  // The reset-password page works on its own, with or without a session
+  if (STANDALONE.includes(pathname)) return children;
   if (session === undefined) return <Center><p className="text-slate-400">Loading…</p></Center>;
   if (!session) return pathname === '/login' ? children : <Center><p className="text-slate-400">Redirecting…</p></Center>;
   if (!profile) return <Center><p className="text-slate-400">Loading profile…</p></Center>;
