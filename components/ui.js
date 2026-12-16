@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { level, CLASS_LABEL } from '@/lib/supabase';
 
 // Brand mark: audio-style bars in blue gradient
@@ -86,10 +86,12 @@ export function Btn({ variant = 'primary', className = '', ...props }) {
 
 export function Tabs({ value, onChange, options }) {
   return (
-    <div className="inline-flex rounded-full bg-slate-100 p-1 text-sm">
+    <div className="inline-flex max-w-full overflow-x-auto whitespace-nowrap rounded-full bg-slate-100 p-1 text-sm">
       {options.map((o) => (
         <button
           key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={`rounded-full px-4 py-1 transition ${value === o.value ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
         >
@@ -109,10 +111,12 @@ export const CLASS_TABS = [
 export function SearchBox({ value, onChange, placeholder = 'Search…' }) {
   return (
     <input
+      type="search"
+      aria-label={placeholder}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
-      className="w-64 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+      className="w-full rounded-full border sm:w-64 border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
     />
   );
 }
@@ -124,7 +128,7 @@ export function Card({ className = '', children }) {
 export function Table({ head, children, empty }) {
   return (
     <Card className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full min-w-[820px] text-sm [&_td_.flex-wrap]:flex-nowrap">
         <thead>
           <tr className="border-b border-slate-100 text-left text-[11px] uppercase tracking-[0.15em] text-slate-400">
             {head.map((h, i) => (
@@ -142,12 +146,18 @@ export function Table({ head, children, empty }) {
 export const Td = ({ className = '', children }) => <td className={`px-4 py-3 align-middle ${className}`}>{children}</td>;
 
 export function Modal({ title, onClose, children }) {
+  const titleId = useId();
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4 backdrop-blur-sm" onMouseDown={onClose}>
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 pb-2 pt-5">
-          <h3 className="text-lg font-medium tracking-tight">{title}</h3>
-          <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full text-xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</button>
+          <h3 id={titleId} className="text-lg font-medium tracking-tight">{title}</h3>
+          <button type="button" aria-label="Close" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full text-xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700">×</button>
         </div>
         <div className="px-6 pb-6 pt-2">{children}</div>
       </div>

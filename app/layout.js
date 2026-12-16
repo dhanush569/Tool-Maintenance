@@ -4,7 +4,10 @@ import AppShell from '@/components/AppShell';
 export const metadata = {
   title: 'Tool Store',
   description: 'Master storage → Active store → Shop floor tool maintenance',
+  robots: { index: false, follow: false }, // private internal app
 };
+
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#0b2a6f' };
 
 export default function RootLayout({ children }) {
   return (

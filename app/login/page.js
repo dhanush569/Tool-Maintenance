@@ -125,10 +125,10 @@ export default function LoginPage() {
               </div>
 
               <form onSubmit={submit} className="space-y-3">
-                {mode === 'signup' && <input className={input} placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} required />}
-                <input className={input} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                {mode === 'signup' && <input className={input} aria-label="Full name" autoComplete="name" maxLength={120} placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} required />}
+                <input className={input} type="email" aria-label="Email" autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
                 {mode !== 'reset' && (
-                  <input className={input} type="password" placeholder="Password (min 6 characters)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
+                  <input className={input} type="password" aria-label="Password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} placeholder="Password (min 6 characters)" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
                 )}
                 {err && <p className="rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-700">{err}</p>}
                 {msg && <p className="rounded-2xl bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{msg}</p>}

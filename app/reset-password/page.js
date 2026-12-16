@@ -15,10 +15,15 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    const linkError = url.searchParams.get('error_description') || new URLSearchParams(url.hash.slice(1)).get('error_description');
+    const hash = new URLSearchParams(url.hash.slice(1));
+    const linkError = url.searchParams.get('error_description') || hash.get('error_description');
+    // Read the link BEFORE the auth client strips it from the address bar.
+    // Without a recovery code in the URL, an already-logged-in session must
+    // NOT be allowed to change the password here (e.g. an unattended PC).
+    const fromEmailLink = url.searchParams.has('code') || hash.get('type') === 'recovery';
     // getSession waits until the code in the link has been exchanged for a session
     sb().auth.getSession().then(({ data }) => {
-      if (data.session) setState('ready');
+      if (data.session && fromEmailLink) setState('ready');
       else { setState('invalid'); if (linkError) setErr(linkError); }
     });
   }, []);
@@ -47,8 +52,8 @@ export default function ResetPasswordPage() {
 
         {state === 'ready' && (
           <form onSubmit={submit} className="mt-5 space-y-3">
-            <input className={input} type="password" placeholder="New password (min 6 characters)" value={pw} onChange={(e) => setPw(e.target.value)} required />
-            <input className={input} type="password" placeholder="Repeat new password" value={pw2} onChange={(e) => setPw2(e.target.value)} required />
+            <input className={input} type="password" aria-label="New password" autoComplete="new-password" placeholder="New password (min 6 characters)" value={pw} onChange={(e) => setPw(e.target.value)} required />
+            <input className={input} type="password" aria-label="Repeat new password" autoComplete="new-password" placeholder="Repeat new password" value={pw2} onChange={(e) => setPw2(e.target.value)} required />
             {err && <p className="rounded-2xl bg-red-50 px-4 py-2 text-sm text-red-700">{err}</p>}
             <button disabled={busy} className="w-full rounded-full bg-[#0b2a6f] py-3 text-sm font-medium text-white shadow-lg shadow-blue-900/25 hover:bg-[#123a91] disabled:opacity-50">
               {busy ? 'Saving…' : 'Save new password →'}

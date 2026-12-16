@@ -16,7 +16,7 @@ const KIND = {
 const LOC = { supplier: 'Supplier', master: 'Master', active: 'Active store', shop: 'Shop floor', scrap: 'Scrap' };
 
 export default function HistoryPage() {
-  const { tools } = useApp();
+  const { tools, notify } = useApp();
   const [rows, setRows] = useState([]);
   const [kind, setKind] = useState('all');
   const [q, setQ] = useState('');
@@ -24,14 +24,22 @@ export default function HistoryPage() {
   useEffect(() => {
     let qb = sb().from('movements').select('*, tool:tools(name, code, unit), user:profiles(full_name, email)').order('id', { ascending: false }).limit(500);
     if (kind !== 'all') qb = qb.eq('kind', kind);
-    qb.then(({ data }) => setRows(data || []));
-  }, [kind, tools]);
+    qb.then(({ data, error }) => {
+      if (error) notify('Could not load history: ' + error.message, 'error');
+      setRows(data || []);
+    });
+  }, [kind, tools]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = rows.filter((r) => `${r.tool?.code} ${r.tool?.name} ${r.ref || ''} ${r.remark || ''}`.toLowerCase().includes(q.toLowerCase()));
 
   function exportCsv() {
     const head = ['Date', 'Type', 'Tool code', 'Tool', 'Qty', 'From', 'To', 'Ref', 'Remark', 'User'];
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    // Prefix cells that Excel would run as a formula (=, +, -, @, tab, CR)
+    const esc = (v) => {
+      let s = String(v ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
     const lines = list.map((r) => [new Date(r.created_at).toISOString(), r.kind, r.tool?.code, r.tool?.name, r.qty, r.from_loc, r.to_loc, r.ref, r.remark, r.user?.full_name || r.user?.email].map(esc).join(','));
     const blob = new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');

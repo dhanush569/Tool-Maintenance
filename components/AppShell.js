@@ -126,31 +126,43 @@ export default function AppShell({ children }) {
   const userId = session?.user?.id;
   const loadProfile = useCallback(async () => {
     if (!userId) return setProfile(null);
-    const { data } = await sb().from('profiles').select('*').eq('id', userId).maybeSingle();
+    const { data, error } = await sb().from('profiles').select('*').eq('id', userId).maybeSingle();
+    // A network/database error must not be shown as "waiting for approval"
+    if (error) return setProfile({ id: userId, role: 'error', email: session?.user?.email, error: error.message });
     setProfile(data || { id: userId, role: 'pending', email: session?.user?.email });
   }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadProfile(); }, [loadProfile]);
 
+  const notify = useCallback((msg, type = 'ok') => {
+    const ms = type === 'error' ? 9000 : 4000; // errors stay longer
+    setToast({ msg, type, at: Date.now(), ms });
+    setTimeout(() => setToast((t) => (t && Date.now() - t.at >= t.ms - 100 ? null : t)), ms);
+  }, []);
+
   const role = profile?.role;
   const isMaster = role === 'master';
   const reload = useCallback(async () => {
-    if (!role || role === 'pending') return;
+    if (!role || role === 'pending' || role === 'error' || role === 'removed') return;
+    if (typeof document !== 'undefined' && document.hidden) return; // don't poll in background tabs
     const [t, tk, pu] = await Promise.all([
       sb().from('tools').select('*').order('name'),
       isMaster ? sb().from('tokens').select('id', { count: 'exact', head: true }).eq('status', 'open') : Promise.resolve({ count: 0 }),
       isMaster ? sb().from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pending') : Promise.resolve({ count: 0 }),
     ]);
+    if (t.error) return notify('Could not load tools: ' + t.error.message, 'error');
     if (t.data) setTools(t.data);
     setCounts({
       tokens: tk.count || 0,
       pendingUsers: pu.count || 0,
       approvals: (t.data || []).filter((x) => !x.approved).length,
     });
-  }, [role, isMaster]);
+  }, [role, isMaster]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     reload();
     const i = setInterval(reload, 30000);
-    return () => clearInterval(i);
+    const onVisible = () => { if (!document.hidden) reload(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(i); document.removeEventListener('visibilitychange', onVisible); };
   }, [reload]);
 
   // redirects: login, and keep Active store users out of master-only pages
@@ -160,12 +172,6 @@ export default function AppShell({ children }) {
     if (session && pathname === '/login') router.replace('/');
     if (role && role !== 'pending' && !isMaster && MASTER_ONLY.some((p) => pathname.startsWith(p))) router.replace(homeFor(role));
   }, [session, pathname, router, role, isMaster]);
-
-  const notify = useCallback((msg, type = 'ok') => {
-    const ms = type === 'error' ? 9000 : 4000; // errors stay longer
-    setToast({ msg, type, at: Date.now(), ms });
-    setTimeout(() => setToast((t) => (t && Date.now() - t.at >= t.ms - 100 ? null : t)), ms);
-  }, []);
 
   const signOut = async () => {
     await sb().auth.signOut();
@@ -189,6 +195,21 @@ export default function AppShell({ children }) {
   if (session === undefined) return <Center><p className="text-slate-400">Loading…</p></Center>;
   if (!session) return pathname === '/login' ? children : <Center><p className="text-slate-400">Redirecting…</p></Center>;
   if (!profile) return <Center><p className="text-slate-400">Loading profile…</p></Center>;
+
+  if (profile.role === 'error') {
+    return (
+      <Center>
+        <div className="max-w-sm rounded-xl border border-red-200 bg-white p-6">
+          <h1 className="mb-2 text-lg font-semibold">Could not load your account</h1>
+          <p className="text-sm text-slate-600">{profile.error}</p>
+          <div className="mt-4 flex justify-center gap-2">
+            <Btn variant="ghost" onClick={loadProfile}>Try again</Btn>
+            <Btn onClick={signOut}>Sign out</Btn>
+          </div>
+        </div>
+      </Center>
+    );
+  }
 
   if (profile.role === 'removed') {
     return (
@@ -282,6 +303,8 @@ export default function AppShell({ children }) {
 
       {toast && (
         <div
+          role={toast.type === 'error' ? 'alert' : 'status'}
+          aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
           onClick={() => setToast(null)}
           className={`fixed left-1/2 top-4 z-[60] max-w-lg -translate-x-1/2 cursor-pointer rounded-lg px-5 py-3 text-sm font-medium text-white shadow-xl ${toast.type === 'error' ? 'bg-red-600' : 'bg-slate-900'}`}
         >
