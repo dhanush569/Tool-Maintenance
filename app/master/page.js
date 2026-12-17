@@ -4,6 +4,7 @@ import { useApp } from '@/components/AppShell';
 import { sb, rpc, must, classForType, fmtDate } from '@/lib/supabase';
 import { Btn, Card, ClassPill, FormModal, PageHeader, Pill, SearchBox, StockCell, Table, Tabs, Td, CLASS_TABS } from '@/components/ui';
 import { toolFields, toolDefaults, addToolArgs } from '@/components/toolForm';
+import { downloadStockReport } from '@/lib/csv';
 
 export default function MasterPage() {
   const { tools, profile, reload, notify } = useApp();
@@ -39,6 +40,10 @@ export default function MasterPage() {
     try { await rpc(fn, args); await done(msg); } catch (e) { notify(e.message, 'error'); }
   };
   const close = () => setModal(null);
+  const exportStock = async () => {
+    try { const n = await downloadStockReport(tools); notify(`Stock report downloaded (${n} tools)`); }
+    catch (e) { notify(e.message, 'error'); }
+  };
   const toolRow = (v) => ({
     code: v.code, name: v.name, tool_type: v.tool_type, tool_class: classForType(v.tool_type),
     spec: v.spec || null, unit: v.unit || 'pcs', master_min: v.master_min ?? 0, secondary_min: v.secondary_min ?? 0,
@@ -50,7 +55,12 @@ export default function MasterPage() {
         accent="blue"
         title="01. Master Storage"
         subtitle="Central inventory – new purchases are received here and sent to the Active store."
-        actions={<Btn variant="blue" onClick={() => setModal({ type: 'add' })}>+ Add tool</Btn>}
+        actions={
+          <>
+            <Btn variant="ghost" onClick={exportStock}>⬇ Stock report (CSV)</Btn>
+            <Btn variant="blue" onClick={() => setModal({ type: 'add' })}>+ Add tool</Btn>
+          </>
+        }
       />
 
       {pendingTools.length > 0 && (

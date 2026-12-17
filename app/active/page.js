@@ -5,6 +5,7 @@ import { sb, rpc, tokenNo, fmtDate } from '@/lib/supabase';
 import { Btn, Card, ClassPill, FormModal, PageHeader, Pill, SearchBox, StockCell, Table, Tabs, Td, CLASS_TABS } from '@/components/ui';
 import { toolFields, toolDefaults, addToolArgs } from '@/components/toolForm';
 import TokenRequest from '@/components/TokenRequest';
+import { downloadStockReport } from '@/lib/csv';
 
 const TONE = { open: 'amber', dispatched: 'blue', received: 'green' };
 const STATUS_TEXT = { open: 'Waiting for master', dispatched: 'Sent – confirm receipt', received: 'Received – master to close' };
@@ -46,6 +47,10 @@ export default function ActivePage() {
         subtitle="Secondary storage – tools are issued to the shop floor from here and returned here."
         actions={
           <>
+            <Btn variant="ghost" onClick={async () => {
+              try { const n = await downloadStockReport(tools); notify(`Stock report downloaded (${n} tools)`); }
+              catch (e) { notify(e.message, 'error'); }
+            }}>⬇ Stock report (CSV)</Btn>
             {!isMaster && <Btn variant="ghost" onClick={() => setModal({ type: 'add' })}>+ Add tool</Btn>}
             {!isMaster && <Btn variant="green" onClick={() => setModal({ type: 'token' })}>Request token</Btn>}
           </>
